@@ -7,174 +7,251 @@
     <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 
     <style>
-        body {
-            margin: 0;
-            font-family: 'Segoe UI', sans-serif;
-            background: #0f172a;
-            overflow: hidden;
-        }
+        body { margin:0; font-family:'Segoe UI'; background:#0f172a; }
+        #map { height:100vh; width:100%; }
 
-        #map {
-            height: 100vh;
-            width: 100%;
-        }
-
-        /* Center Status */
+        /* CENTER STATUS */
         #statusContainer {
-            position: absolute;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 1000;
-            padding: 15px 30px;
-            background: rgba(15, 23, 42, 0.9);
-            border-radius: 10px;
-            font-size: 24px;
-            font-weight: bold;
-            letter-spacing: 1px;
-            text-align: center;
+            position:absolute;
+            top:20px;
+            left:50%;
+            transform:translateX(-50%);
+            padding:15px 35px;
+            background:#111827;
+            border-radius:12px;
+            font-size:22px;
+            font-weight:bold;
+            z-index:1000;
+            text-align:center;
         }
 
-        .normal {
-            color: #22c55e;
+        .normal { color:#22c55e; }
+        .spoof { color:#ef4444; }
+        .modeText { font-size:13px; color:#94a3b8; margin-top:5px; }
+
+        /* RIGHT PANEL */
+        #panel {
+            position:absolute;
+            right:0;
+            top:0;
+            width:360px;
+            height:100vh;
+            background:#1e293b;
+            color:white;
+            padding:20px;
+            z-index:1000;
+            overflow-y:auto;
         }
 
-        .spoof {
-            color: #ef4444;
-            animation: blink 1s infinite;
+        h3 { margin-top:20px; }
+
+        button {
+            width:100%;
+            padding:8px;
+            margin-top:10px;
+            border:none;
+            border-radius:6px;
+            cursor:pointer;
+            font-weight:bold;
         }
 
-        @keyframes blink {
-            50% { opacity: 0.5; }
-        }
+        .btn-random { background:#2563eb; color:white; }
+        .btn-manual { background:#9333ea; color:white; }
 
-        /* Right Panel */
-        #detailsPanel {
-            position: absolute;
-            right: 0;
-            top: 0;
-            width: 350px;
-            height: 100vh;
-            background: #1e293b;
-            color: white;
-            padding: 20px;
-            z-index: 1000;
-            overflow-y: auto;
-            box-shadow: -4px 0 10px rgba(0,0,0,0.4);
-        }
+        .slider { width:100%; margin-bottom:15px; }
+        .slider-label { font-size:13px; margin-bottom:3px; }
+        .valueDisplay { float:right; font-size:12px; color:#cbd5e1; }
 
-        #detailsPanel h3 {
-            border-bottom: 1px solid #334155;
-            padding-bottom: 5px;
-            margin-top: 20px;
-        }
-
-        .metric {
-            margin: 10px 0;
-            font-size: 16px;
-        }
+        .metric { margin:6px 0; }
     </style>
 </head>
 <body>
 
 <div id="map"></div>
 
-<!-- Center Status -->
 <div id="statusContainer">
-    <span id="status" class="normal">SYSTEM INITIALIZING...</span>
+    <div id="status" class="normal">SYSTEM READY</div>
+    <div id="modeLabel" class="modeText">MODE: RANDOM</div>
 </div>
 
-<!-- Right Side Panel -->
-<div id="detailsPanel">
-    <h2>Verification Metrics</h2>
+<div id="panel">
 
-    <h3>Quantum</h3>
-    <div class="metric">QBER: <span id="qber">---</span></div>
-    <div class="metric">Detection Rate: <span id="rate">---</span></div>
+    <h3>Simulation Mode</h3>
+    <button class="btn-random" onclick="activateRandom()">Random Mode</button>
+    <button class="btn-manual" onclick="activateManual()">Manual Mode</button>
 
-    <h3>Timing</h3>
-    <div class="metric">Average Delay: <span id="delay">---</span></div>
-    <div class="metric">Delay Deviation: <span id="deviation">---</span></div>
+    <div id="manualSection" style="display:none;">
 
-    <h3>Channel</h3>
-    <div class="metric">Noise Probability: <span id="noise">---</span></div>
-    <div class="metric">Loss Probability: <span id="loss">---</span></div>
+        <h3>Manual Controls</h3>
+
+        <div class="slider-label">
+            Noise <span id="noiseValLive" class="valueDisplay">0.05</span>
+        </div>
+        <input type="range" id="noise" class="slider" min="0" max="0.2" step="0.01" value="0.05">
+
+        <div class="slider-label">
+            Loss <span id="lossValLive" class="valueDisplay">0.08</span>
+        </div>
+        <input type="range" id="loss" class="slider" min="0" max="0.2" step="0.01" value="0.08">
+
+        <div class="slider-label">
+            Attack Strength <span id="attackValLive" class="valueDisplay">0.3</span>
+        </div>
+        <input type="range" id="attack" class="slider" min="0" max="1" step="0.05" value="0.3">
+
+        <div class="slider-label">
+            Delay Offset <span id="delayValLive" class="valueDisplay">0.000001</span>
+        </div>
+        <input type="range" id="delay" class="slider" min="0" max="0.00001" step="0.000001" value="0.000001">
+
+        <button onclick="applyManual()">Apply Manual Parameters</button>
+
+    </div>
+
+    <h3>Metrics</h3>
+    <div class="metric">QBER: <span id="qber">--</span></div>
+    <div class="metric">Detection Rate: <span id="rate">--</span></div>
+    <div class="metric">Avg Delay: <span id="delayVal">--</span></div>
+    <div class="metric">Delay Deviation: <span id="dev">--</span></div>
+    <div class="metric">Noise: <span id="noiseDisplay">--</span></div>
+    <div class="metric">Loss: <span id="lossDisplay">--</span></div>
+
 </div>
 
 <script>
-    // Initialize Map
-    var map = L.map('map').setView([16.544, 81.522], 13);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap'
-    }).addTo(map);
+var map = L.map('map').setView([16.544, 81.522], 14);
 
-    // Icons
-    var droneIcon = new L.Icon({
-        iconUrl: "/static/dronesafe.png",
-        iconSize: [50, 50],
-        iconAnchor: [25, 25]
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+/* -------- ICONS -------- */
+
+var towerIcon = new L.Icon({
+    iconUrl:"/static/tower.png",
+    iconSize:[45,45],
+    iconAnchor:[22,40]
+});
+
+var droneIcon = new L.Icon({
+    iconUrl:"/static/dronesafe.png",
+    iconSize:[50,50],
+    iconAnchor:[25,25]
+});
+
+var droneAlertIcon = new L.Icon({
+    iconUrl:"/static/dronespoof.png",
+    iconSize:[50,50],
+    iconAnchor:[25,25]
+});
+
+/* -------- TOWERS -------- */
+
+/* Verifier A (Left) */
+L.marker([16.544, 81.515], {icon:towerIcon})
+    .addTo(map)
+    .bindPopup("Verifier A - Quantum Station");
+
+/* Verifier B (Right) */
+L.marker([16.544, 81.529], {icon:towerIcon})
+    .addTo(map)
+    .bindPopup("Verifier B - Quantum Station");
+
+/* -------- DRONE (Center) -------- */
+
+var drone = L.marker([16.544, 81.522], {icon:droneIcon})
+    .addTo(map)
+    .bindPopup("Autonomous Drone");
+
+
+let eventSource = null;
+
+/* -------- MODE SWITCH -------- */
+
+function activateRandom(){
+    document.getElementById("manualSection").style.display="none";
+    document.getElementById("modeLabel").innerHTML="MODE: RANDOM";
+
+    fetch('/set_mode',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({mode:"random"})
     });
 
-    var droneAlertIcon = new L.Icon({
-        iconUrl: "/static/dronespoof.png",
-        iconSize: [50, 50],
-        iconAnchor: [25, 25]
+    startStream();
+}
+
+function activateManual(){
+    document.getElementById("manualSection").style.display="block";
+    document.getElementById("modeLabel").innerHTML="MODE: MANUAL";
+
+    fetch('/set_mode',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({mode:"manual"})
     });
 
-    var towerIcon = new L.Icon({
-        iconUrl: "/static/dronesafe.png",
-        iconSize: [45, 45],
-        iconAnchor: [22, 40]
-    });
+    startStream();
+}
 
-    // Add Verifiers
-    L.marker([16.540, 81.520], {icon: towerIcon})
-        .addTo(map)
-        .bindPopup("Verifier A - Quantum Node");
+/* -------- STREAM -------- */
 
-    L.marker([16.550, 81.530], {icon: towerIcon})
-        .addTo(map)
-        .bindPopup("Verifier B - Quantum Node");
+function startStream(){
+    if(eventSource) eventSource.close();
 
-    // Add Drone
-    var drone = L.marker([16.545, 81.525], {icon: droneIcon})
-        .addTo(map)
-        .bindPopup("Autonomous Drone");
-
-
-
-    // 🔥 Continuous Live Streaming from Flask Backend
-    const eventSource = new EventSource('/stream');
-
-    eventSource.onmessage = function(event) {
-
-        const data = JSON.parse(event.data);
-
-        // Change status + icon
-        if (data.status === "normal") {
-            drone.setIcon(droneIcon);
-            document.getElementById("status").className = "normal";
-            document.getElementById("status").innerHTML = "SECURE POSITION VERIFIED";
-        } else {
-            drone.setIcon(droneAlertIcon);
-            document.getElementById("status").className = "spoof";
-            document.getElementById("status").innerHTML = "SPOOFING DETECTED";
-        }
-
-        // Update Metrics
-        document.getElementById("qber").innerHTML = data.qber;
-        document.getElementById("rate").innerHTML = data.detection_rate;
-        document.getElementById("delay").innerHTML = data.avg_delay + " sec";
-        document.getElementById("deviation").innerHTML = data.delay_deviation;
-        document.getElementById("noise").innerHTML = data.noise_probability;
-        document.getElementById("loss").innerHTML = data.loss_probability;
+    eventSource = new EventSource('/stream');
+    eventSource.onmessage = function(event){
+        updateUI(JSON.parse(event.data));
     };
+}
 
-    eventSource.onerror = function() {
-        document.getElementById("status").innerHTML = "⚠ CONNECTION LOST";
-        document.getElementById("status").className = "spoof";
-    };
+/* -------- APPLY MANUAL -------- */
+
+function applyManual(){
+    fetch('/set_control',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+            noise_level:noise.value,
+            loss_prob:loss.value,
+            attack_strength:attack.value,
+            delay_offset:delay.value
+        })
+    });
+}
+
+/* -------- SLIDER LIVE DISPLAY -------- */
+
+noise.oninput = () => noiseValLive.innerHTML=noise.value;
+loss.oninput = () => lossValLive.innerHTML=loss.value;
+attack.oninput = () => attackValLive.innerHTML=attack.value;
+delay.oninput = () => delayValLive.innerHTML=delay.value;
+
+/* -------- UPDATE UI -------- */
+
+function updateUI(data){
+
+    const statusElement = document.getElementById("status");
+
+    if(data.status==="normal"){
+        drone.setIcon(droneIcon);
+        statusElement.className="normal";
+        statusElement.innerHTML="SECURE POSITION VERIFIED";
+    }else{
+        drone.setIcon(droneAlertIcon);
+        statusElement.className="spoof";
+        statusElement.innerHTML="SPOOF DETECTED";
+    }
+
+    document.getElementById("qber").innerHTML=data.qber;
+    document.getElementById("rate").innerHTML=data.detection_rate;
+    document.getElementById("delayVal").innerHTML=data.avg_delay;
+    document.getElementById("dev").innerHTML=data.delay_deviation;
+    document.getElementById("noiseDisplay").innerHTML=data.noise_probability;
+    document.getElementById("lossDisplay").innerHTML=data.loss_probability;
+}
+
+/* Default */
+activateRandom();
 
 </script>
 

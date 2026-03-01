@@ -101,7 +101,7 @@ import time
 
 if __name__ == "__main__":
 
-    model = joblib.load("qpv_ml_model.pkl")
+    model = joblib.load("ml/qpv_ml_model.pkl")
 
     label_map = {
         0: "SAFE",

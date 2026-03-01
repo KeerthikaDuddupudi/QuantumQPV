@@ -9,7 +9,7 @@ minus = ket2dm((basis(2, 0) - basis(2, 1)).unit())
 
 
 def generate_random_state():
-    basis_choice = random.choice([0, 1])   # 0=Z, 1=X
+    basis_choice = random.choice([0, 1])   
     bit = random.choice([0, 1])
 
     if basis_choice == 0:

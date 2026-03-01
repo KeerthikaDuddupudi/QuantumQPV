@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,12 +9,11 @@ import random
 import joblib
 import pandas as pd
 
-# Import your simulation
 from main import simulate_live
 
 app = FastAPI()
 
-# ✅ Allow frontend connection
+# ---------------- CORS ----------------
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -23,16 +22,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ✅ Serve static folder (for drone.png etc.)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# ✅ Serve index.html
 @app.get("/", response_class=HTMLResponse)
 def home():
     return Path("index.html").read_text()
 
-# Load ML model once
-model = joblib.load("qpv_ml_model.pkl")
+
+# ---------------- ML MODEL ----------------
+model = joblib.load("ml/qpv_ml_model.pkl")
 
 label_map = {
     0: "SAFE",
@@ -41,23 +39,67 @@ label_map = {
 }
 
 
+# ---------------- GLOBAL STATE ----------------
+mode = "random"
+
+control_params = {
+    "noise_level": 0.05,
+    "loss_prob": 0.08,
+    "attack_strength": 0.3,
+    "delay_offset": 1e-6
+}
+
+
+# ---------------- MODE CONTROL ----------------
+@app.post("/set_mode")
+async def set_mode(request: Request):
+    global mode
+    data = await request.json()
+    mode = data.get("mode", "random")
+    return {"message": f"Mode changed to {mode}", "mode": mode}
+
+
+@app.post("/set_control")
+async def set_control(request: Request):
+    global control_params
+    data = await request.json()
+
+    control_params = {
+        "noise_level": float(data.get("noise_level", 0.05)),
+        "loss_prob": float(data.get("loss_prob", 0.08)),
+        "attack_strength": float(data.get("attack_strength", 0.3)),
+        "delay_offset": float(data.get("delay_offset", 1e-6))
+    }
+
+    return {
+        "message": "Control parameters updated",
+        "params": control_params
+    }
+
+
+# ---------------- STREAM ----------------
 @app.get("/stream")
 async def stream_data():
 
     async def event_generator():
+        global mode, control_params
+
         while True:
 
-            attack_strength = random.uniform(0, 0.5)
+            if mode == "random":
+                params = {
+                    "noise_level": random.uniform(0.01, 0.1),
+                    "loss_prob": random.uniform(0.05, 0.15),
+                    "attack_strength": random.uniform(0, 0.6),
+                    "delay_offset": random.uniform(0, 5e-6)
+                }
+            else:
+                params = control_params
 
-            results = simulate_live(
-                noise_level=random.uniform(0.01, 0.1),
-                loss_prob=random.uniform(0.05, 0.15),
-                attack_strength=attack_strength,
-                delay_offset=random.uniform(0, 5e-6)
-            )
+            results = simulate_live(**params)
 
-            test_input = pd.DataFrame([results])
-            prediction = model.predict(test_input)[0]
+            df = pd.DataFrame([results])
+            prediction = model.predict(df)[0]
 
             status = "normal" if prediction == 0 else "spoof"
 
@@ -69,11 +111,12 @@ async def stream_data():
                 "delay_deviation": round(results["Delay_Deviation"], 6),
                 "noise_probability": round(results["Noise_Probability"], 4),
                 "loss_probability": round(results["Loss_Probability"], 4),
-                "attack_type": label_map[prediction]
+                "attack_type": label_map[prediction],
+                "mode": mode
             }
 
             yield f"data: {json.dumps(data)}\n\n"
 
-            await asyncio.sleep(2)   # ✅ use async sleep (NOT time.sleep)
+            await asyncio.sleep(2)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
